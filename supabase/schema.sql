@@ -29,7 +29,11 @@ create table if not exists public.transactions (
   subcategory text not null,
   amount numeric(14, 2) not null check (amount > 0),
   date date not null,
-  month_key text generated always as (to_char(date, 'YYYY-MM')) stored,
+  month_key text generated always as (
+    lpad(extract(year from date)::int::text, 4, '0')
+    || '-'
+    || lpad(extract(month from date)::int::text, 2, '0')
+  ) stored,
   note text,
   created_at timestamptz not null default now()
 );
