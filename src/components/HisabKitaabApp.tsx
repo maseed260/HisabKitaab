@@ -7,6 +7,7 @@ import {
   ChevronRight,
   LayoutGrid,
   List,
+  LogOut,
   PieChart as PieChartIcon,
   Plus,
   RotateCcw,
@@ -40,6 +41,15 @@ import {
 } from "@/lib/utils";
 import { CategoryDonutChart, MonthlyBarChart } from "@/components/Charts";
 import { AddEntryModal, SetIncomeModal } from "@/components/Modals";
+import { AuthGate } from "@/components/AuthGate";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  deleteTransaction,
+  fetchUserData,
+  insertTransaction,
+  replaceMonthlyIncome,
+  upsertTarget,
+} from "@/lib/supabase/repo";
 
 type TabId = "overview" | "breakdown" | "entries" | "insights";
 
@@ -121,6 +131,12 @@ function DeltaPill({
 
 export function HisabKitaabApp() {
   const [hydrated, setHydrated] = useState(false);
+  const [supabaseEnabled] = useState(() => isSupabaseConfigured());
+  const [authReady, setAuthReady] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("overview");
   const [monthKey, setMonthKey] = useState("2026-12");
   const [entries, setEntries] = useState<Transaction[]>(SEED_TRANSACTIONS);
@@ -138,20 +154,79 @@ export function HisabKitaabApp() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setEntries(loadLocalEntries());
-    setTargets(loadLocalTargets());
-    setHydrated(true);
-  }, []);
+    if (!supabaseEnabled) {
+      setEntries(loadLocalEntries());
+      setTargets(loadLocalTargets());
+      setHydrated(true);
+      setAuthReady(true);
+      return;
+    }
+
+    const supabase = createClient();
+    let active = true;
+
+    const loadCloud = async (uid: string, email: string | null) => {
+      if (!active) return;
+      setUserId(uid);
+      setUserEmail(email);
+      setSyncError(null);
+      try {
+        const data = await fetchUserData(supabase);
+        if (!active) return;
+        setEntries(data.entries);
+        setTargets(data.targets);
+      } catch (err) {
+        if (!active) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Could not load Supabase tables yet.";
+        setSyncError(msg);
+      } finally {
+        if (active) {
+          setHydrated(true);
+          setAuthReady(true);
+        }
+      }
+    };
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
+      if (data.user) {
+        void loadCloud(data.user.id, data.user.email ?? null);
+      } else {
+        setUserId(null);
+        setUserEmail(null);
+        setAuthReady(true);
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        setDemoMode(false);
+        void loadCloud(session.user.id, session.user.email ?? null);
+      } else {
+        setUserId(null);
+        setUserEmail(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabaseEnabled]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || userId) return;
     saveLocalEntries(entries);
-  }, [entries, hydrated]);
+  }, [entries, hydrated, userId]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || userId) return;
     saveLocalTargets(targets);
-  }, [targets, hydrated]);
+  }, [targets, hydrated, userId]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -241,7 +316,7 @@ export function HisabKitaabApp() {
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   }, [entries, monthKey, filterType, filterCategory, search]);
 
-  const handleAddEntry = (payload: {
+  const handleAddEntry = async (payload: {
     type: EntryType;
     category: string;
     subcategory: string;
@@ -249,6 +324,19 @@ export function HisabKitaabApp() {
     date: string;
     note?: string;
   }) => {
+    if (userId && supabaseEnabled) {
+      try {
+        const supabase = createClient();
+        const created = await insertTransaction(supabase, userId, payload);
+        setEntries((prev) => [created, ...prev]);
+        setMonthKey(created.month);
+        showToast(`Saved ${formatINR(created.amount)} under ${created.subcategory}`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Failed to save entry");
+      }
+      return;
+    }
+
     const created: Transaction = {
       ...payload,
       id: typeof crypto !== "undefined" ? crypto.randomUUID() : String(Date.now()),
@@ -259,12 +347,46 @@ export function HisabKitaabApp() {
     showToast(`Saved ${formatINR(created.amount)} under ${created.subcategory}`);
   };
 
-  const handleDeleteEntry = (id: string) => {
+  const handleDeleteEntry = async (id: string) => {
+    if (userId && supabaseEnabled) {
+      try {
+        const supabase = createClient();
+        await deleteTransaction(supabase, id);
+        setEntries((prev) => prev.filter((e) => e.id !== id));
+        showToast("Entry deleted");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Failed to delete entry");
+      }
+      return;
+    }
     setEntries((prev) => prev.filter((e) => e.id !== id));
     showToast("Entry deleted");
   };
 
-  const handleSaveIncome = (salary: number, other: number) => {
+  const handleSaveIncome = async (salary: number, other: number) => {
+    if (userId && supabaseEnabled) {
+      try {
+        const supabase = createClient();
+        const inserted = await replaceMonthlyIncome(
+          supabase,
+          userId,
+          monthKey,
+          salary,
+          other
+        );
+        setEntries((prev) => [
+          ...inserted,
+          ...prev.filter((e) => !(e.month === monthKey && e.type === "income")),
+        ]);
+        showToast(
+          `Saved ${formatINR(salary + other)} income for ${formatMonthLabel(monthKey, "short")}`
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Failed to save income");
+      }
+      return;
+    }
+
     setEntries((prev) => {
       const kept = prev.filter((e) => !(e.month === monthKey && e.type === "income"));
       const next: Transaction[] = [];
@@ -318,6 +440,24 @@ export function HisabKitaabApp() {
       ...prev,
       [kind]: { ...prev[kind], [category]: val },
     }));
+    if (userId && supabaseEnabled) {
+      const supabase = createClient();
+      void upsertTarget(supabase, userId, kind, category, val).catch((err) => {
+        showToast(err instanceof Error ? err.message : "Failed to save target");
+      });
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabaseEnabled) return;
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    setUserId(null);
+    setUserEmail(null);
+    setDemoMode(false);
+    setEntries(SEED_TRANSACTIONS);
+    setTargets(DEFAULT_TARGETS);
+    showToast("Signed out");
   };
 
   const handleResetDemo = () => {
@@ -348,6 +488,27 @@ export function HisabKitaabApp() {
   const activeTitle = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Overview";
 
   const currentIncomeSplit = getMonthIncomeSplit(monthKey);
+
+  if (supabaseEnabled && !authReady) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--background)] text-xs text-[var(--muted-foreground)]">
+        Connecting to Supabase...
+      </div>
+    );
+  }
+
+  if (supabaseEnabled && !userId && !demoMode) {
+    return (
+      <AuthGate
+        onContinueLocal={() => {
+          setEntries(loadLocalEntries());
+          setTargets(loadLocalTargets());
+          setHydrated(true);
+          setDemoMode(true);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-dvh w-full bg-[var(--background)] text-[var(--foreground)]">
@@ -413,14 +574,30 @@ export function HisabKitaabApp() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset sample data
-          </button>
+          {userId ? (
+            <div className="space-y-2">
+              <div className="truncate px-1 text-xs text-[var(--muted-foreground)]" title={userEmail ?? ""}>
+                Synced · {userEmail ?? "Account"}
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset sample data
+            </button>
+          )}
         </div>
       </aside>
 
@@ -466,6 +643,16 @@ export function HisabKitaabApp() {
 
         {/* Scrollable Content (natural document scroll + bottom safe area on iPhone) */}
         <main className="mx-auto w-full max-w-[1280px] flex-1 space-y-5 p-4 pb-24 sm:p-6 md:pb-8">
+          {syncError && (
+            <div className="surface-card rounded-2xl border-[var(--error)]/40 p-4 text-xs">
+              <div className="font-semibold" style={{ color: "var(--error)" }}>
+                Supabase table setup needed
+              </div>
+              <p className="mt-1 text-[var(--muted-foreground)]">
+                Run <code>supabase/schema.sql</code> in your Supabase SQL Editor, then refresh. Details: {syncError}
+              </p>
+            </div>
+          )}
           {/* Local Mode Notice */}
           {tab === "overview" && monthTotals.income === 0 && (
             <div className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:p-5">

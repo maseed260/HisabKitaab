@@ -1,5 +1,5 @@
 -- HisabKitaab PostgreSQL Schema for Supabase
--- Run this in your Supabase SQL Editor when connecting cloud sync.
+-- Run this in your Supabase SQL Editor (Project -> SQL Editor -> New query).
 
 create extension if not exists "pgcrypto";
 
@@ -47,20 +47,74 @@ create table if not exists public.monthly_targets (
   unique (user_id, kind, category)
 );
 
--- Row Level Security (strictly scoped to the authenticated user)
+-- Explicit Data API grants (RLS still restricts every row to auth.uid())
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.categories to authenticated;
+grant select, insert, update, delete on public.transactions to authenticated;
+grant select, insert, update, delete on public.monthly_targets to authenticated;
+
+-- Enable Row Level Security on every exposed table
 alter table public.profiles enable row level security;
 alter table public.categories enable row level security;
 alter table public.transactions enable row level security;
 alter table public.monthly_targets enable row level security;
 
-create policy "Users manage own profile"
-  on public.profiles for all using (auth.uid() = id) with check (auth.uid() = id);
+-- profiles policies
+create policy "profiles_select_own"
+  on public.profiles for select to authenticated
+  using ((select auth.uid()) = id);
+create policy "profiles_insert_own"
+  on public.profiles for insert to authenticated
+  with check ((select auth.uid()) = id);
+create policy "profiles_update_own"
+  on public.profiles for update to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+create policy "profiles_delete_own"
+  on public.profiles for delete to authenticated
+  using ((select auth.uid()) = id);
 
-create policy "Users manage own categories"
-  on public.categories for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- categories policies
+create policy "categories_select_own"
+  on public.categories for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy "categories_insert_own"
+  on public.categories for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy "categories_update_own"
+  on public.categories for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+create policy "categories_delete_own"
+  on public.categories for delete to authenticated
+  using ((select auth.uid()) = user_id);
 
-create policy "Users manage own transactions"
-  on public.transactions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- transactions policies
+create policy "transactions_select_own"
+  on public.transactions for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy "transactions_insert_own"
+  on public.transactions for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy "transactions_update_own"
+  on public.transactions for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+create policy "transactions_delete_own"
+  on public.transactions for delete to authenticated
+  using ((select auth.uid()) = user_id);
 
-create policy "Users manage own targets"
-  on public.monthly_targets for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- monthly_targets policies
+create policy "targets_select_own"
+  on public.monthly_targets for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy "targets_insert_own"
+  on public.monthly_targets for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy "targets_update_own"
+  on public.monthly_targets for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+create policy "targets_delete_own"
+  on public.monthly_targets for delete to authenticated
+  using ((select auth.uid()) = user_id);
