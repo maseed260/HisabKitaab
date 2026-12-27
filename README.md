@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HisabKitaab
 
-## Getting Started
+Personal income, spending, and investment tracker built for both **desktop** and **iPhone** (PWA-ready).
 
-First, run the development server:
+Track where every rupee goes—rent, groceries, bills, Blinkit/Instamart/Zepto, eating out, shopping, and miscellaneous—alongside your investments in mutual funds, gold/silver ETFs, and US stocks.
+
+## Views
+
+- **Overview:** Monthly KPIs (`Income`, `Spent`, `Invested`, `Leftover cash`) with month-over-month deltas, grouped comparison bar chart, investment goal progress, and spending vs. budget breakdown.
+- **Budgets & breakdown:** Monthly plan strip, interactive donut chart (`Expenses` / `Investments` toggle), and editable **expense budgets** + **investment targets**.
+- **Entries:** Searchable, filterable ledger (responsive table on desktop, stacked cards on iPhone) with a modal **Add entry** flow and reconciled totals.
+- **Insights:** All-time aggregated view across every logged month—lifetime totals, biggest spend category, budget pressure highlight, all-months comparison chart, cumulative category spend vs. monthly target, and cumulative investments split.
+
+## Tech Stack
+
+- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS v4, Recharts, Lucide Icons
+- **API:** Next.js Route Handlers (`src/app/api/**`)
+- **Validation:** Zod (`src/lib/schema.ts`)
+- **Database (ready to connect):** Supabase (PostgreSQL) with Row Level Security (`supabase/schema.sql`)
+- **Local fallback:** Works immediately out of the box using browser `localStorage` so you can test before setting up Supabase.
+
+## Getting Started (Local)
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+To switch between months, use the `< Dec 2026 >` switcher in the top bar. **January 2027** starts empty so you can try **Set income** or **Copy from Dec 2026**.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Connecting Supabase (Cloud Sync for iPhone + PC)
 
-## Learn More
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor.
+3. Copy `.env.example` to `.env.local` and fill in your project URL and anon key:
+   ```bash
+   cp .env.example .env.local
+   ```
+   *(Never commit `.env.local` or any real credentials—it is ignored by `.gitignore`.)*
 
-To learn more about Next.js, take a look at the following resources:
+## API Endpoints
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `GET / POST /api/entries` — list filtered entries (`month`, `type`, `category`, `q`) or create a new entry
+- `DELETE /api/entries/[id]` — delete an entry by ID
+- `PUT /api/income` — set or replace monthly salary and extra income
+- `GET / PUT /api/budgets` — fetch or update monthly expense budgets and investment targets
+- `GET /api/insights` — aggregated all-time totals and category breakdowns
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Install on iPhone (PWA)
 
-## Deploy on Vercel
+1. Deploy to Vercel (HTTPS is required for iOS PWA install).
+2. Open the deployed URL in **Safari** on your iPhone.
+3. Tap **Share → Add to Home Screen**.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project Structure
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
+src/
+  app/
+    api/          # Validated Next.js route handlers
+    globals.css   # Theme tokens (light & dark)
+    layout.tsx    # PWA metadata, viewport safe-area, fonts
+    page.tsx      # Entry point
+  components/
+    HisabKitaabApp.tsx  # Main shell & all 4 views
+    Charts.tsx          # Recharts bar & donut charts
+    Modals.tsx          # Add Entry & Set Monthly Income modals
+  lib/
+    schema.ts     # Categories, Zod schemas, types & seed data
+    store.ts      # localStorage persistence layer
+    server-db.ts  # In-memory API dev fallback
+    utils.ts      # INR formatting & month helpers
+supabase/
+  schema.sql      # Postgres tables & RLS policies
+```
+
+## Scripts
+
+```bash
+npm run dev    # Start dev server
+npm run build  # Production build
+npm run start  # Start production server
+npm run lint   # Run ESLint
+```

@@ -1,8 +1,45 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f6f7f9;
+  --foreground: #111318;
+  --card: #ffffff;
+  --card-foreground: #111318;
+  --border: #e4e7ec;
+  --muted-foreground: #5c6472;
+  --primary: #111318;
+  --primary-foreground: #ffffff;
+  --link: #0f766e;
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #dc2626;
+  --chart-1: #0f766e;
+  --chart-2: #2563eb;
+  --chart-3: #d97706;
+  --chart-4: #475569;
+  --chart-5: #7c3aed;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0c0d10;
+    --foreground: #f3f4f6;
+    --card: #14161b;
+    --card-foreground: #f3f4f6;
+    --border: rgba(255, 255, 255, 0.09);
+    --muted-foreground: #9ca3af;
+    --primary: #f3f4f6;
+    --primary-foreground: #0c0d10;
+    --link: #2dd4bf;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --error: #f87171;
+    --chart-1: #2dd4bf;
+    --chart-2: #60a5fa;
+    --chart-3: #fbbf24;
+    --chart-4: #94a3b8;
+    --chart-5: #a78bfa;
+  }
 }
 
 @theme inline {
@@ -12,15 +49,25 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px -12px rgba(0, 0, 0, 0.12);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
 }
